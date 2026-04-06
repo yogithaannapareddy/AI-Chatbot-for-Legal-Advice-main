@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legal Advice Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chat-container {
+            height: calc(100vh - 200px);
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+        .message {
+            margin-bottom: 1rem;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            max-width: 80%;
+        }
+        .user-message {
+            background-color: #e3f2fd;
+            margin-left: auto;
+        }
+        .bot-message {
+            background-color: #f5f5f5;
+            margin-right: auto;
+        }
+        .error-message {
+            background-color: #ffebee;
+            color: #c62828;
+            margin-right: auto;
+        }
+        .option-button {
+            display: block;
+            width: 100%;
+            padding: 0.5rem;
+            margin: 0.25rem 0;
+            background-color: #e3f2fd;
+            border: 1px solid #90caf9;
+            border-radius: 0.25rem;
+            text-align: left;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .option-button:hover {
+            background-color: #bbdefb;
+        }
+        .options-container {
+            margin-top: 0.5rem;
+        }
+        .typing-indicator {
+            display: inline-block;
+            padding: 0.5rem 1rem;
+            background-color: #f5f5f5;
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        .typing-indicator span {
+            display: inline-block;
+            width: 0.5rem;
+            height: 0.5rem;
+            background-color: #90a4ae;
+            border-radius: 50%;
+            margin: 0 0.1rem;
+            animation: typing 1s infinite;
+        }
+        .typing-indicator span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+        .typing-indicator span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+        @keyframes typing {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-0.25rem); }
+        }
+
+        .category-tag {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin-left: 8px;
+            background-color: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .confidence-bar {
+            height: 4px;
+            background-color: #e0e0e0;
+            border-radius: 2px;
+            margin-top: 4px;
+            overflow: hidden;
+        }
+
+        .confidence-level {
+            height: 100%;
+            background-color: #4caf50;
+            transition: width 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <div class="max-w-2xl mx-auto">
+            <div class="text-center mb-8">
+                <h1 class="text-3xl font-bold text-gray-800">Legal Advice Assistant</h1>
+                <p class="text-gray-600 mt-2">Your AI-powered legal information guide</p>
+            </div>
+            
+            <!-- Chat Container -->
+            <div class="bg-white rounded-lg shadow-lg p-4 mb-4">
+                <div id="chat-container" class="chat-container space-y-4">
+                    <!-- Initial bot message -->
+                    <div class="message bot-message">
+                        Hello! I'm your Legal Advice Assistant. I can help you with questions about:
+                        <ul class="list-disc list-inside mt-2">
+                            <li>Criminal Law</li>
+                            <li>Family Law</li>
+                            <li>Property Law</li>
+                            <li>Contract Law</li>
+                            <li>Civil Law</li>
+                        </ul>
+                        How can I assist you today?
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Input Form -->
+            <div class="flex gap-2">
+                <input type="text" id="user-input" 
+                       class="flex-1 p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                       placeholder="Type your legal question here..."
+                       autofocus>
+                <button onclick="sendMessage()" 
+                        class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    Send
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatContainer = document.getElementById('chat-container');
+        const userInput = document.getElementById('user-input');
+        let isProcessing = false;
+        let currentCategory = null;
+
+        // Load chat history when page loads
+        window.addEventListener('load', loadChatHistory);
+
+        async function loadChatHistory() {
+            try {
+                const response = await fetch('/api/history');
+                const data = await response.json();
+                
+                if (data.history) {
+                    data.history.forEach(chat => {
+                        addMessage(chat.user_message, 'user');
+                        addMessageWithOptions(chat.bot_response, chat.category);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading chat history:', error);
+            }
+        }
+
+        function addMessage(text, type) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}-message`;
+            
+            // Handle newlines in the text
+            const formattedText = text.replace(/\n/g, '<br>');
+            messageDiv.innerHTML = formattedText;
+            
+            chatContainer.appendChild(messageDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function addMessageWithOptions(text, category) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message bot-message';
+            
+            // Split the text into main message and options
+            const parts = text.split('\n\nWould you like to know more about any of these topics?');
+            const mainText = parts[0];
+            const options = parts[1] ? parts[1].split('\n').filter(opt => opt.trim()) : [];
+            
+            // Add main message
+            messageDiv.innerHTML = mainText.replace(/\n/g, '<br>');
+            
+            // Add options if they exist
+            if (options.length > 0) {
+                const optionsContainer = document.createElement('div');
+                optionsContainer.className = 'options-container';
+                
+                options.forEach(option => {
+                    if (option.trim()) {
+                        const button = document.createElement('button');
+                        button.className = 'option-button';
+                        button.textContent = option.replace(/^\d+\.\s*/, '');
+                        button.onclick = () => {
+                            userInput.value = button.textContent;
+                            sendMessage();
+                        };
+                        optionsContainer.appendChild(button);
+                    }
+                });
+                
+                messageDiv.appendChild(optionsContainer);
+            }
+            
+            chatContainer.appendChild(messageDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            
+            // Update current category
+            currentCategory = category;
+        }
+
+        function showTypingIndicator() {
+            const indicator = document.createElement('div');
+            indicator.className = 'typing-indicator';
+            indicator.innerHTML = '<span></span><span></span><span></span>';
+            indicator.id = 'typing-indicator';
+            chatContainer.appendChild(indicator);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function removeTypingIndicator() {
+            const indicator = document.getElementById('typing-indicator');
+            if (indicator) {
+                indicator.remove();
+            }
+        }
+
+        async function sendMessage() {
+            if (isProcessing) return;
+            
+            const message = userInput.value.trim();
+            if (!message) return;
+            
+            isProcessing = true;
+            userInput.disabled = true;
+            
+            // Add user message
+            addMessage(message, 'user');
+            userInput.value = '';
+            
+            // Show typing indicator
+            showTypingIndicator();
+            
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ 
+                        message,
+                        category: currentCategory
+                    })
+                });
+                
+                const data = await response.json();
+                
+                // Remove typing indicator
+                removeTypingIndicator();
+                
+                if (data.category === 'error') {
+                    addMessage(data.response, 'error');
+                } else {
+                    addMessageWithOptions(data.response, data.category);
+                }
+            } catch (error) {
+                removeTypingIndicator();
+                addMessage('Sorry, I encountered an error. Please try again.', 'error');
+            } finally {
+                isProcessing = false;
+                userInput.disabled = false;
+                userInput.focus();
+            }
+        }
+
+        // Handle Enter key
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // Focus input on page load
+        userInput.focus();
+    </script>
+</body>
+</html> 
